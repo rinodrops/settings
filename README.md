@@ -226,6 +226,34 @@ A `record_list` with `record_title_key` shows expandable rows based on a
 field such as `name`. Use `record_id_key` to persist each row's identity
 across edits and reordering. The Palettes demo shows both features together.
 
+### Host status and actions
+
+Add an unbound row to a tab to display a value supplied by the application or request an operation. Give each row a label and the corresponding host ID. The action uses applied settings. Clicking it leaves unsaved form edits pending. Closing the application leaves ordinary settings editable.
+
+```toml
+[[tabs.fields]]
+widget = "status"
+label = "Last connection test"
+source = "connection.result"
+
+[[tabs.fields]]
+widget = "action"
+label = "Test connection"
+action_id = "connection.test"
+```
+
+For an embedded Rust application, implement `settings::SettingsHost` and pass it to `settings::run_with_host(Some(Box::new(host)))`. Return the current `HostState` from `snapshot` and enqueue the supplied `ActionRequest` in `submit`. Both methods run on the UI thread. Publish completion or failure in the next snapshot using the request ID.
+
+A host written in any language can launch `settings CONFIG --host-dir DIRECTORY`. Create a private local directory and unique session ID per launch. Atomically replace `state.json` at least every two seconds, including when the data is unchanged. An example snapshot follows.
+
+```json
+{"version":1,"session":"example","values":{"connection.result":"Ready"},"actions":["connection.test"],"results":{}}
+```
+
+On a click, Settings publishes `request-<UUID>.json` with `version`, `session`, `id` and `action`. Match the session, file name and supported action. Consume each ID once, retain its result under `results[UUID]` as `{"ok":true,"message":"Connected"}`, and remove the processed file. A new session starts fresh. Settings disables unavailable actions, waits for each outstanding action, and shows a disconnected state after ten seconds without a heartbeat. Store only configuration values in the settings TOML.
+
+Build the default demo schema and run `python3 demo/host.py PATH_TO_SETTINGS`. In the **Host** tab, test the loopback connection. Add `--fail` to the demo command to exercise an unsuccessful connection.
+
 ## Config migration
 
 When a parent app renames, moves, or removes config keys, existing user config

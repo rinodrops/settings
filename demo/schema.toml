@@ -80,6 +80,21 @@ type   = "string"
 widget = "multiline"
 rows   = 5
 
+[[tabs]]
+id = "host"
+label = { en = "Host", ja = "ホスト", de = "Host" }
+icon = "link"
+
+[[tabs.fields]]
+widget = "status"
+source = "connection.result"
+label = { en = "Last connection test", ja = "前回の接続テスト", de = "Letzter Verbindungstest" }
+
+[[tabs.fields]]
+widget = "action"
+action_id = "connection.test"
+label = { en = "Test connection", ja = "接続をテスト", de = "Verbindung testen" }
+
 # ── Tab 2: Booleans ─────────────────────────────────────────────────────────
 # checkbox (basic / with sublabel)
 # toggle (basic / with hint)
