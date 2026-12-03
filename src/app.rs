@@ -94,6 +94,7 @@ const TEXTEDIT_MARGIN_Y: f32 = 4.0;
 // App state
 
 pub struct SettingsApp {
+    host_rows: crate::host::HostRows,
     schema: Schema,
     config: ConfigStore,
     selected_tab: usize,
@@ -152,7 +153,7 @@ struct DeleteConfirm {
 // ---------------------------------------------------------------------------
 
 impl SettingsApp {
-    pub fn new(cc: &eframe::CreationContext, schema: Schema, config: ConfigStore) -> Self {
+    pub fn new(cc: &eframe::CreationContext, schema: Schema, config: ConfigStore, host: Option<Box<dyn crate::host::SettingsHost>>) -> Self {
         let light = Palette::from_schema(&schema, Variant::Light);
         let dark = Palette::from_schema(&schema, Variant::Dark);
         let theme_mode = schema.theme;
@@ -186,6 +187,7 @@ impl SettingsApp {
             w
         };
         Self {
+            host_rows: crate::host::HostRows::new(host),
             schema,
             config,
             selected_tab: 0,
@@ -567,6 +569,7 @@ impl eframe::App for SettingsApp {
                 if let Some(fields) = self.schema.tabs[tab_idx].fields.as_deref() {
                     show_flat_fields(
                         ui,
+                        &mut self.host_rows,
                         fields,
                         tab_idx,
                         max_height,
@@ -580,6 +583,7 @@ impl eframe::App for SettingsApp {
                 } else if let Some(sm) = self.schema.tabs[tab_idx].section_map.as_ref() {
                     show_section_map(
                         ui,
+                        &mut self.host_rows,
                         tab_idx,
                         max_height,
                         sm,
@@ -604,6 +608,7 @@ impl eframe::App for SettingsApp {
 
 fn show_flat_fields(
     ui: &mut egui::Ui,
+    host_rows: &mut crate::host::HostRows,
     fields: &[Field],
     tab_id: usize,
     max_height: f32,
@@ -650,6 +655,10 @@ fn show_flat_fields(
                     .spacing([8.0, 8.0])
                     .show(ui, |ui| {
                         for field in &remaining[..end] {
+                            if matches!(field.widget, WidgetKind::Status | WidgetKind::Action) {
+                                host_rows.show(ui, field);
+                                continue;
+                            }
                             if field.widget == WidgetKind::Separator {
                                 render_separator_row(ui);
                                 continue;
@@ -675,6 +684,7 @@ fn show_flat_fields(
 #[allow(clippy::too_many_arguments)]
 fn show_section_map(
     ui: &mut egui::Ui,
+    host_rows: &mut crate::host::HostRows,
     tab_idx: usize,
     max_height: f32,
     sm: &SectionMap,
@@ -745,6 +755,10 @@ fn show_section_map(
                 .spacing([8.0, 8.0])
                 .show(ui, |ui| {
                     for field in &sm.fields {
+                        if matches!(field.widget, WidgetKind::Status | WidgetKind::Action) {
+                            host_rows.show(ui, field);
+                            continue;
+                        }
                         if field.widget == WidgetKind::Separator {
                             render_separator_row(ui);
                             continue;
@@ -1257,7 +1271,7 @@ fn render_widget_inner(
 
         // Separators are handled at the loop level (they split the Grid);
         // this branch is a no-op safety fallback.
-        WidgetKind::Separator => {}
+        WidgetKind::Separator | WidgetKind::Status | WidgetKind::Action => {}
 
         WidgetKind::SecretInput => {
             render_secret_input(ui, key_path, config, show_secrets, accent, invalid);
@@ -1437,7 +1451,9 @@ fn render_file_path(
     // then the TextEdit fills the remaining width.  This prevents the row from
     // overflowing when the button label is wider in some locales (e.g. "Browse…"
     // vs "参照…"), which would otherwise corrupt subsequent Grid cell widths.
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+    // In a scrolling grid, center within one input row, not the available scroll height.
+    let row_size = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
+    ui.allocate_ui_with_layout(row_size, egui::Layout::right_to_left(egui::Align::Center), |ui| {
         let clicked = ui.button(t().browse).clicked();
         let resp = ui.add(
             egui::TextEdit::singleline(&mut buf).desired_width(ui.available_width())
@@ -3632,5 +3648,94 @@ fn handle_file_conflict(
         *file_conflict = false;
     } else if keep {
         *file_conflict = false;
+    }
+}
+
+#[cfg(test)]
+mod host_layout_tests {
+    use super::*;
+
+    #[test]
+    fn folder_picker_and_host_actions_fit_in_a_short_tab() {
+        let ctx = egui::Context::default();
+        setup_fonts(&ctx);
+        let schema = crate::schema::parse(
+            r#"
+            [[tabs]]
+            id = "host"
+            label = "Host"
+            [[tabs.fields]]
+            key = "enabled"
+            label = "Enable connections"
+            widget = "toggle"
+            [[tabs.fields]]
+            key = "folder"
+            label = "Folder"
+            widget = "file_path"
+            is_directory = true
+            hint = "Select the directory to use when connecting to the host."
+            [[tabs.fields]]
+            widget = "status"
+            source = "health"
+            label = "Connection status"
+            [[tabs.fields]]
+            widget = "action"
+            action_id = "check"
+            label = "Test connection"
+        "#,
+        )
+        .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("user.toml");
+        std::fs::write(&path, "folder = 'test'\n").unwrap();
+        let mut config = ConfigStore::load(path).unwrap();
+        let mut validation = ValidationEngine::compile(&schema).unwrap();
+        let mut rows = crate::host::HostRows::default();
+        let mut found = Vec::new();
+        for _ in 0..120 {
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(560.0, 320.0),
+                )),
+                ..Default::default()
+            };
+            let output = ctx.run(input, |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    show_flat_fields(
+                        ui,
+                        &mut rows,
+                        schema.tabs[0].fields.as_ref().unwrap(),
+                        0,
+                        275.0,
+                        &schema,
+                        &mut validation,
+                        &mut config,
+                        &mut HashMap::new(),
+                        &mut None,
+                        egui::Color32::WHITE,
+                    );
+                });
+            });
+            found = output
+                .shapes
+                .iter()
+                .filter_map(|clipped| {
+                    let egui::Shape::Text(text) = &clipped.shape else {
+                        return None;
+                    };
+                    Some((text.galley.job.text.clone(), text.pos.y))
+                })
+                .collect();
+        }
+        for label in [t().browse, "Connection status", "Test connection"] {
+            assert!(
+                found
+                    .iter()
+                    .any(|(text, y)| text == label && (0.0..275.0).contains(y)),
+                "Missing visible {label:?}: {found:?}"
+            );
+        }
+        assert!(!config.is_dirty());
     }
 }

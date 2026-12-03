@@ -199,6 +199,12 @@ fn detect_os_lang() -> Option<Lang> {
 /// `&'static str`, so passing it around is free.
 #[derive(Debug, Clone, Copy)]
 pub struct Strings {
+    pub host_disconnected: &'static str,
+    pub host_waiting: &'static str,
+    pub host_unavailable: &'static str,
+    pub action_done: &'static str,
+    pub action_failed: &'static str,
+    pub action_interrupted: &'static str,
     pub ok: &'static str,
     pub apply: &'static str,
     pub no_sections: &'static str,
@@ -241,6 +247,12 @@ impl Strings {
 // Built-in string tables
 
 const AR: Strings = Strings {
+    host_disconnected: "غير متصل",
+    host_waiting: "في انتظار القيمة",
+    host_unavailable: "غير متاح",
+    action_done: "اكتمل",
+    action_failed: "فشل",
+    action_interrupted: "انقطع الاتصال",
     ok: "موافق",
     apply: "تطبيق",
     no_sections: "(لا توجد أقسام)",
@@ -265,6 +277,12 @@ const AR: Strings = Strings {
 };
 
 const ZH: Strings = Strings {
+    host_disconnected: "未连接",
+    host_waiting: "等待数据",
+    host_unavailable: "不可用",
+    action_done: "已完成",
+    action_failed: "失败",
+    action_interrupted: "连接已中断",
     ok: "确定",
     apply: "应用",
     no_sections: "（无分区）",
@@ -289,6 +307,12 @@ const ZH: Strings = Strings {
 };
 
 const DE: Strings = Strings {
+    host_disconnected: "Nicht verbunden",
+    host_waiting: "Warten auf Wert",
+    host_unavailable: "Nicht verfügbar",
+    action_done: "Fertig",
+    action_failed: "Fehlgeschlagen",
+    action_interrupted: "Verbindung unterbrochen",
     ok: "OK",
     apply: "Übernehmen",
     no_sections: "(keine Abschnitte)",
@@ -313,6 +337,12 @@ const DE: Strings = Strings {
 };
 
 const EN: Strings = Strings {
+    host_disconnected: "Disconnected",
+    host_waiting: "Waiting for value",
+    host_unavailable: "Unavailable",
+    action_done: "Completed",
+    action_failed: "Failed",
+    action_interrupted: "Connection interrupted",
     ok: "OK",
     apply: "Apply",
     no_sections: "(no sections)",
@@ -337,6 +367,12 @@ const EN: Strings = Strings {
 };
 
 const FR: Strings = Strings {
+    host_disconnected: "Déconnecté",
+    host_waiting: "En attente",
+    host_unavailable: "Indisponible",
+    action_done: "Terminé",
+    action_failed: "Échec",
+    action_interrupted: "Connexion interrompue",
     ok: "OK",
     apply: "Appliquer",
     no_sections: "(aucune section)",
@@ -361,6 +397,12 @@ const FR: Strings = Strings {
 };
 
 const HI: Strings = Strings {
+    host_disconnected: "कनेक्ट नहीं है",
+    host_waiting: "मान की प्रतीक्षा",
+    host_unavailable: "अनुपलब्ध",
+    action_done: "पूर्ण",
+    action_failed: "विफल",
+    action_interrupted: "कनेक्शन टूट गया",
     ok: "ठीक है",
     apply: "लागू करें",
     no_sections: "(कोई अनुभाग नहीं)",
@@ -385,6 +427,12 @@ const HI: Strings = Strings {
 };
 
 const IT: Strings = Strings {
+    host_disconnected: "Disconnesso",
+    host_waiting: "In attesa",
+    host_unavailable: "Non disponibile",
+    action_done: "Completato",
+    action_failed: "Non riuscito",
+    action_interrupted: "Connessione interrotta",
     ok: "OK",
     apply: "Applica",
     no_sections: "(nessuna sezione)",
@@ -409,6 +457,12 @@ const IT: Strings = Strings {
 };
 
 const JA: Strings = Strings {
+    host_disconnected: "未接続",
+    host_waiting: "取得待ち",
+    host_unavailable: "利用できません",
+    action_done: "完了",
+    action_failed: "失敗",
+    action_interrupted: "接続が中断されました",
     ok: "OK",
     apply: "適用",
     no_sections: "(セクションなし)",
@@ -433,6 +487,12 @@ const JA: Strings = Strings {
 };
 
 const KO: Strings = Strings {
+    host_disconnected: "연결 안 됨",
+    host_waiting: "값 대기 중",
+    host_unavailable: "사용할 수 없음",
+    action_done: "완료",
+    action_failed: "실패",
+    action_interrupted: "연결 중단됨",
     ok: "확인",
     apply: "적용",
     no_sections: "(섹션 없음)",
@@ -457,6 +517,12 @@ const KO: Strings = Strings {
 };
 
 const NL: Strings = Strings {
+    host_disconnected: "Niet verbonden",
+    host_waiting: "Wachten op waarde",
+    host_unavailable: "Niet beschikbaar",
+    action_done: "Voltooid",
+    action_failed: "Mislukt",
+    action_interrupted: "Verbinding verbroken",
     ok: "OK",
     apply: "Toepassen",
     no_sections: "(geen secties)",
@@ -481,6 +547,12 @@ const NL: Strings = Strings {
 };
 
 const PT: Strings = Strings {
+    host_disconnected: "Desconectado",
+    host_waiting: "Aguardando valor",
+    host_unavailable: "Indisponível",
+    action_done: "Concluído",
+    action_failed: "Falhou",
+    action_interrupted: "Conexão interrompida",
     ok: "OK",
     apply: "Aplicar",
     no_sections: "(sem seções)",
@@ -505,6 +577,12 @@ const PT: Strings = Strings {
 };
 
 const RU: Strings = Strings {
+    host_disconnected: "Нет подключения",
+    host_waiting: "Ожидание значения",
+    host_unavailable: "Недоступно",
+    action_done: "Готово",
+    action_failed: "Ошибка",
+    action_interrupted: "Соединение прервано",
     ok: "ОК",
     apply: "Применить",
     no_sections: "(нет разделов)",
@@ -529,6 +607,12 @@ const RU: Strings = Strings {
 };
 
 const ES: Strings = Strings {
+    host_disconnected: "Sin conexión",
+    host_waiting: "Esperando valor",
+    host_unavailable: "No disponible",
+    action_done: "Completado",
+    action_failed: "Error",
+    action_interrupted: "Conexión interrumpida",
     ok: "Aceptar",
     apply: "Aplicar",
     no_sections: "(sin secciones)",
@@ -553,6 +637,12 @@ const ES: Strings = Strings {
 };
 
 const SV: Strings = Strings {
+    host_disconnected: "Frånkopplad",
+    host_waiting: "Väntar på värde",
+    host_unavailable: "Ej tillgänglig",
+    action_done: "Klar",
+    action_failed: "Misslyckades",
+    action_interrupted: "Anslutningen bröts",
     ok: "OK",
     apply: "Verkställ",
     no_sections: "(inga avsnitt)",
@@ -577,6 +667,12 @@ const SV: Strings = Strings {
 };
 
 const TR: Strings = Strings {
+    host_disconnected: "Bağlı değil",
+    host_waiting: "Değer bekleniyor",
+    host_unavailable: "Kullanılamıyor",
+    action_done: "Tamamlandı",
+    action_failed: "Başarısız",
+    action_interrupted: "Bağlantı kesildi",
     ok: "Tamam",
     apply: "Uygula",
     no_sections: "(bölüm yok)",
@@ -601,6 +697,12 @@ const TR: Strings = Strings {
 };
 
 const VI: Strings = Strings {
+    host_disconnected: "Chưa kết nối",
+    host_waiting: "Đang chờ giá trị",
+    host_unavailable: "Không khả dụng",
+    action_done: "Hoàn tất",
+    action_failed: "Thất bại",
+    action_interrupted: "Mất kết nối",
     ok: "OK",
     apply: "Áp dụng",
     no_sections: "(không có mục)",
@@ -664,6 +766,12 @@ fn merge(base: &'static Strings, ov: &UiStrings) -> &'static Strings {
 
     if ov.ok.is_none()
         && ov.apply.is_none()
+        && ov.host_disconnected.is_none()
+        && ov.host_waiting.is_none()
+        && ov.host_unavailable.is_none()
+        && ov.action_done.is_none()
+        && ov.action_failed.is_none()
+        && ov.action_interrupted.is_none()
         && ov.no_sections.is_none()
         && ov.add_section.is_none()
         && ov.section_name_label.is_none()
@@ -690,6 +798,12 @@ fn merge(base: &'static Strings, ov: &UiStrings) -> &'static Strings {
     Box::leak(Box::new(Strings {
         ok: field!(ok),
         apply: field!(apply),
+        host_disconnected: field!(host_disconnected),
+        host_waiting: field!(host_waiting),
+        host_unavailable: field!(host_unavailable),
+        action_done: field!(action_done),
+        action_failed: field!(action_failed),
+        action_interrupted: field!(action_interrupted),
         no_sections: field!(no_sections),
         add_section: field!(add_section),
         section_name_label: field!(section_name_label),

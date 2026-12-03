@@ -207,6 +207,34 @@ ARCH slug: `darwin-arm64`, `darwin-x86_64`, `windows-x86_64`, `linux-x86_64`。
 （例: `count = 3`）、いずれかに `.` がある場合は浮動小数点リテラル（例: `weight = 2.0`）
 として書き込みます。
 
+### ホストが提供する状態表示と操作ボタン
+
+タブに行を追加すると、アプリケーションが提供する値を表示したり、ボタンから操作を要求したりできます。各行にラベルと対応する ID を指定します。ボタンは適用済みの設定で動作します。フォームの編集中の値は保留され、アプリを終了した後も通常の設定項目を編集できます。
+
+```toml
+[[tabs.fields]]
+widget = "status"
+label = "Last connection test"
+source = "connection.result"
+
+[[tabs.fields]]
+widget = "action"
+label = "Test connection"
+action_id = "connection.test"
+```
+
+Rust で組み込む場合は `settings::SettingsHost` を実装し、`settings::run_with_host(Some(Box::new(host)))` に渡します。`snapshot` は現在の `HostState` を返し、`submit` は `ActionRequest` を受け付けます。どちらも UI スレッド上で呼ばれるため、時間のかかる処理は別途実行し、要求 ID に対応する成功・失敗を次の状態に含めます。
+
+標準バイナリーでは `settings CONFIG --host-dir DIRECTORY` で言語を問わず接続できます。起動ごとに専用のローカルディレクトリとセッション ID を作成し、アプリは2秒以内の間隔で `state.json` を原子的に置換します。内容の例を示します。
+
+```json
+{"version":1,"session":"example","values":{"connection.result":"Ready"},"actions":["connection.test"],"results":{}}
+```
+
+ボタンを押すと、Settings は `version`、`session`、`id`、`action` を持つ `request-<UUID>.json` を作成します。アプリはセッションとファイル名と許可済みの操作を照合し、各 ID を一度だけ処理します。結果を `results[UUID]` に `{"ok":true,"message":"Connected"}` の形式でセッション終了まで保持し、処理した要求ファイルを削除します。Settings は処理中の連打を抑制し、10秒を超えて状態の更新が途絶えると未接続を表示します。設定 TOML に保存するのは設定値だけです。
+
+既定のデモスキーマでビルドし、`python3 demo/host.py PATH_TO_SETTINGS` を実行すると、ホストのタブでローカル接続のテストを試せます。失敗時の表示はデモに `--fail` を付けて確認できます。
+
 ## 設定マイグレーション
 
 親アプリが設定キーをリネーム・移動・削除すると，既存のユーザー設定ファイルは旧レイアウトの

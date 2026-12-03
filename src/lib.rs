@@ -6,6 +6,7 @@
 mod app;
 mod config;
 mod hooks;
+mod host;
 mod i18n;
 mod migrate;
 mod palette;
@@ -16,14 +17,23 @@ mod validation;
 
 pub use hooks::{set_legacy_color_resolver, set_on_change, Change, Preview};
 
+pub use host::{ActionRequest, ActionResult, HostState, SettingsHost};
+
 use std::path::PathBuf;
 
 /// Open the settings window and block until it closes.
 pub fn run() -> eframe::Result {
-    let config_path = std::env::args()
-        .nth(1)
-        .map(PathBuf::from)
-        .unwrap_or_else(default_config_path);
+    run_with_host(None)
+}
+
+/// Use an embedded host or pass an optional --host-dir to the standalone executable.
+pub fn run_with_host(host: Option<Box<dyn SettingsHost>>) -> eframe::Result {
+    let (config_path, directory) = launch_paths(std::env::args_os().skip(1))
+        .map_err(|error| eframe::Error::AppCreation(Box::new(error)))?;
+    let config_path = config_path.unwrap_or_else(default_config_path);
+    let host = host.or_else(|| {
+        directory.map(|dir| Box::new(host::DirectoryHost(dir)) as Box<dyn SettingsHost>)
+    });
 
     if !single_instance::acquire(&config_path) {
         return Ok(());
@@ -75,8 +85,31 @@ pub fn run() -> eframe::Result {
     eframe::run_native(
         "settings",
         options,
-        Box::new(|cc| Ok(Box::new(app::SettingsApp::new(cc, schema, config)))),
+        Box::new(|cc| Ok(Box::new(app::SettingsApp::new(cc, schema, config, host)))),
     )
+}
+
+fn launch_paths(
+    mut args: impl Iterator<Item = std::ffi::OsString>,
+) -> std::io::Result<(Option<PathBuf>, Option<PathBuf>)> {
+    let mut config = None;
+    let mut directory = None;
+    while let Some(arg) = args.next() {
+        if arg == "--host-dir" {
+            if directory.is_some() {
+                return Err(std::io::Error::other("duplicate --host-dir"));
+            }
+            let path = args
+                .next()
+                .filter(|path| !path.is_empty())
+                .ok_or_else(|| std::io::Error::other("--host-dir requires a directory"))?;
+            directory = Some(path.into());
+        } else if config.is_none() {
+            config = Some(arg.into());
+        }
+        // The original launcher ignored additional host-specific arguments.
+    }
+    Ok((config, directory))
 }
 
 fn default_config_path() -> PathBuf {
@@ -101,4 +134,31 @@ fn bundled_config_path() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let path = exe.parent()?.join("config.toml");
     path.exists().then_some(path)
+}
+
+#[cfg(test)]
+mod launch_tests {
+    use super::launch_paths;
+    use std::path::PathBuf;
+
+    #[test]
+    fn standalone_accepts_config_and_optional_host_in_either_order() {
+        for args in [
+            vec!["user.toml", "--host-dir", "host"],
+            vec!["--host-dir", "host", "user.toml"],
+        ] {
+            let paths = launch_paths(args.into_iter().map(Into::into)).unwrap();
+            assert_eq!(
+                paths,
+                (
+                    Some(PathBuf::from("user.toml")),
+                    Some(PathBuf::from("host"))
+                )
+            );
+        }
+        let paths = launch_paths(["user.toml"].into_iter().map(Into::into)).unwrap();
+        assert_eq!(paths, (Some(PathBuf::from("user.toml")), None));
+        assert_eq!(launch_paths(["user.toml", "--app-flag"].into_iter().map(Into::into)).unwrap(), paths);
+        assert!(launch_paths(["--host-dir"].into_iter().map(Into::into)).is_err());
+    }
 }

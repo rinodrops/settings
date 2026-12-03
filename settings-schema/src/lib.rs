@@ -244,12 +244,14 @@ pub enum SchemaValidationError {
     MigrationsWithoutSchemaVersion,
     TransformMissingMatch { location: String },
     InvalidPalette { location: String, detail: String },
+    InvalidHostRow { location: String, detail: String },
 }
 
 impl SchemaValidationError {
     /// Short error summary for the `error:` line (no location suffix).
     pub fn summary(&self) -> String {
         match self {
+            Self::InvalidHostRow { detail, .. } => detail.clone(),
             Self::InvalidPalette { detail, .. } => format!("invalid color palette: {detail}"),
             Self::DuplicateConstraintId { id } => format!("duplicate constraint id {id:?}"),
             Self::UnknownConstraintRef { id, .. } => {
@@ -309,6 +311,7 @@ impl SchemaValidationError {
             | Self::UnknownOptionValue { location, .. }
             | Self::InvalidCelExpression { location, .. }
             | Self::TransformMissingMatch { location }
+            | Self::InvalidHostRow { location, .. }
             | Self::InvalidPalette { location, .. } => Some(location),
         }
     }
@@ -316,6 +319,7 @@ impl SchemaValidationError {
     /// Actionable hint for the `help:` line.
     pub fn help(&self) -> &'static str {
         match self {
+            Self::InvalidHostRow { .. } => "use a labeled status row with source or an action row with action_id outside a record list",
             Self::InvalidPalette { .. } => {
                 "provide named swatches with unique IDs and HSV values in range"
             }
@@ -764,10 +768,12 @@ fn validate_field(
     let location = ctx.location();
     let field = ctx.field;
 
+    validate_host_row(errors, &location, field, true);
     if field.widget == WidgetKind::ColorPalette {
         validate_palette(errors, &location, field);
     }
     for item in &field.item_fields {
+        validate_host_row(errors, &location, item, false);
         if item.widget == WidgetKind::ColorPalette {
             validate_palette(errors, &format!("{location}.item_fields key={:?}", item.key), item);
         }
@@ -844,6 +850,50 @@ fn validate_field(
     }
 }
 
+fn validate_host_row(
+    errors: &mut Vec<SchemaValidationError>,
+    location: &str,
+    field: &Field,
+    standalone: bool,
+) {
+    let detail = match field.widget {
+        WidgetKind::Status | WidgetKind::Action => {
+            let (required, other) = if field.widget == WidgetKind::Status {
+                (&field.source, &field.action_id)
+            } else {
+                (&field.action_id, &field.source)
+            };
+            if !standalone {
+                "host rows belong outside a record list"
+            } else if required.as_deref().unwrap_or("").trim().is_empty() || other.is_some() {
+                "provide only the ID for the selected host widget"
+            } else if field.label.get().trim().is_empty() {
+                "host rows require a label"
+            } else if !field.key.is_empty()
+                || field.on_change.is_some()
+                || !field.validate.is_empty()
+                || field.initial.is_some()
+                || field.reset
+                || field.record_id_key.is_some()
+                || !field.item_fields.is_empty()
+                || !field.option_states.is_empty()
+            {
+                "host rows cannot bind or validate a configuration value"
+            } else {
+                return;
+            }
+        }
+        _ if field.source.is_some() || field.action_id.is_some() => {
+            "host IDs require a status or action widget"
+        }
+        _ => return,
+    };
+    errors.push(SchemaValidationError::InvalidHostRow {
+        location: location.into(),
+        detail: detail.into(),
+    });
+}
+
 fn validate_palette(errors: &mut Vec<SchemaValidationError>, location: &str, field: &Field) {
     let mut invalid = |detail: String| {
         errors.push(SchemaValidationError::InvalidPalette { location: location.to_owned(), detail });
@@ -876,6 +926,8 @@ fn widget_kind_name(widget: &WidgetKind) -> &'static str {
         WidgetKind::Hotkey => "hotkey",
         WidgetKind::Slider => "slider",
         WidgetKind::DragValue => "drag_value",
+        WidgetKind::Status => "status",
+        WidgetKind::Action => "action",
         WidgetKind::Separator => "separator",
         WidgetKind::FilePath => "file_path",
         WidgetKind::ColorPicker => "color_picker",
@@ -980,6 +1032,12 @@ impl<'de> Deserialize<'de> for LangMode {
 /// translation (or English when no built-in translation exists for the language).
 #[derive(Debug, Deserialize, Default)]
 pub struct UiStrings {
+    pub host_disconnected: Option<String>,
+    pub host_waiting: Option<String>,
+    pub host_unavailable: Option<String>,
+    pub action_done: Option<String>,
+    pub action_failed: Option<String>,
+    pub action_interrupted: Option<String>,
     pub ok: Option<String>,
     pub apply: Option<String>,
     pub no_sections: Option<String>,
@@ -1101,6 +1159,9 @@ pub struct Field {
     #[serde(rename = "type", default)]
     pub field_type: FieldType,
     pub widget: WidgetKind,
+    /// Host-provided status or action identifier for an unbound row.
+    pub source: Option<String>,
+    pub action_id: Option<String>,
     /// Generic one-line hint shown below the widget.
     pub hint: Option<LocalizedString>,
     /// Hint shown for the "direct" variant of an exclusive_radio field.
@@ -1201,6 +1262,8 @@ pub struct PaletteColor {
 #[derive(Debug, Deserialize, PartialEq, Eq, Clone)]
 #[serde(rename_all = "snake_case")]
 pub enum WidgetKind {
+    Status,
+    Action,
     TextInput,
     SecretInput,
     Multiline,
@@ -1792,5 +1855,32 @@ label = "Main"
             e,
             SchemaValidationError::InvalidCelExpression { .. }
         )));
+    }
+}
+
+#[cfg(test)]
+mod host_row_tests {
+    use super::*;
+    fn valid(row: &str) -> bool {
+        let schema = parse(&format!(
+            "[[tabs]]\nid='host'\nlabel='Host'\n[[tabs.fields]]\nlabel='Connection'\n{row}"
+        ))
+        .unwrap();
+        schema.validate().is_ok()
+    }
+
+    #[test]
+    fn host_rows_bind_one_identifier_and_no_setting() {
+        assert!(valid("widget='status'\nsource='connection'"));
+        assert!(valid("widget='action'\naction_id='test_connection'"));
+        for row in [
+            "widget='status'",
+            "widget='action'\naction_id=' '",
+            "widget='status'\nsource='a'\naction_id='b'",
+            "widget='action'\naction_id='test'\nkey='config.test'",
+            "widget='text_input'\nsource='connection'",
+        ] {
+            assert!(!valid(row), "{row}");
+        }
     }
 }
