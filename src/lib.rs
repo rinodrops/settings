@@ -10,12 +10,15 @@ mod host;
 mod i18n;
 mod migrate;
 mod palette;
+mod record;
 mod schema;
 mod single_instance;
 mod theme;
 mod validation;
 
 pub use hooks::{set_legacy_color_resolver, set_on_change, Change, Preview};
+
+pub use record::{set_record_hook, RecordDraft, RecordValue};
 
 pub use host::{ActionRequest, ActionResult, HostState, SettingsHost};
 

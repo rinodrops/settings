@@ -245,13 +245,14 @@ pub enum SchemaValidationError {
     TransformMissingMatch { location: String },
     InvalidPalette { location: String, detail: String },
     InvalidHostRow { location: String, detail: String },
+    InvalidRecordHook { location: String, detail: String },
 }
 
 impl SchemaValidationError {
     /// Short error summary for the `error:` line (no location suffix).
     pub fn summary(&self) -> String {
         match self {
-            Self::InvalidHostRow { detail, .. } => detail.clone(),
+            Self::InvalidRecordHook { detail, .. } | Self::InvalidHostRow { detail, .. } => detail.clone(),
             Self::InvalidPalette { detail, .. } => format!("invalid color palette: {detail}"),
             Self::DuplicateConstraintId { id } => format!("duplicate constraint id {id:?}"),
             Self::UnknownConstraintRef { id, .. } => {
@@ -311,6 +312,7 @@ impl SchemaValidationError {
             | Self::UnknownOptionValue { location, .. }
             | Self::InvalidCelExpression { location, .. }
             | Self::TransformMissingMatch { location }
+            | Self::InvalidRecordHook { location, .. }
             | Self::InvalidHostRow { location, .. }
             | Self::InvalidPalette { location, .. } => Some(location),
         }
@@ -319,6 +321,7 @@ impl SchemaValidationError {
     /// Actionable hint for the `help:` line.
     pub fn help(&self) -> &'static str {
         match self {
+            Self::InvalidRecordHook { .. } => "use a record_list with a separate record_id_key and named callbacks",
             Self::InvalidHostRow { .. } => "use a labeled status row with source or an action row with action_id outside a record list",
             Self::InvalidPalette { .. } => {
                 "provide named swatches with unique IDs and HSV values in range"
@@ -856,6 +859,32 @@ fn validate_host_row(
     field: &Field,
     standalone: bool,
 ) {
+    if field.on_add.is_some() || !field.record_actions.is_empty() {
+        let mut callbacks = std::collections::BTreeSet::new();
+        let id = field.record_id_key.as_deref().unwrap_or_default();
+        let mut keys = std::collections::BTreeSet::new();
+        let invalid = if !standalone || field.widget != WidgetKind::RecordList {
+            Some("record hooks belong on a record list")
+        } else if id.trim().is_empty() || id.contains(['.', '[', ']'])
+            || field.item_fields.iter().any(|item| item.key == id
+                || item.legacy_hue_key.as_deref() == Some(id)
+                || (!item.key.is_empty() && !keys.insert(&item.key)))
+        {
+            Some("record hooks require a separate identity and unique item keys")
+        } else if field.on_add.as_ref().is_some_and(|name| name.trim().is_empty())
+            || field.record_actions.iter().any(|action| action.label.get().trim().is_empty()
+                || action.callback.trim().is_empty() || !callbacks.insert(&action.callback))
+        {
+            Some("provide a nonempty initializer name and distinct labeled actions")
+        } else {
+            None
+        };
+        if let Some(detail) = invalid {
+            errors.push(SchemaValidationError::InvalidRecordHook {
+                location: location.into(), detail: detail.into(),
+            });
+        }
+    }
     let detail = match field.widget {
         WidgetKind::Status | WidgetKind::Action => {
             let (required, other) = if field.widget == WidgetKind::Status {
@@ -1232,6 +1261,11 @@ pub struct Field {
     pub record_title_key: Option<String>,
     /// Relative string key for a persisted record identity.
     pub record_id_key: Option<String>,
+    /// Called once after the new record has its ID and initial values.
+    pub on_add: Option<String>,
+    /// Buttons confined to the current record's draft.
+    #[serde(default)]
+    pub record_actions: Vec<RecordAction>,
     /// Built-in choices for a color palette. The first choice is the default.
     #[serde(default)]
     pub colors: Vec<PaletteColor>,
@@ -1246,6 +1280,13 @@ pub struct Field {
     /// Show a button that writes `initial` back into the field.
     #[serde(default)]
     pub reset: bool,
+}
+
+/// A local draft action, independent of the external host action queue.
+#[derive(Debug, Deserialize)]
+pub struct RecordAction {
+    pub callback: String,
+    pub label: LocalizedString,
 }
 
 /// Named swatch with an HSV value in degrees and percentages.
