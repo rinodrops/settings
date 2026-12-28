@@ -87,24 +87,28 @@ fn record_keyboard_and_draft_lifecycle() {
         };
         let output = ctx.run(input, |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                render_record_list(
-                    ui,
-                    field,
-                    "items",
-                    &schema,
-                    &mut validation,
-                    config,
-                    &mut HashMap::new(),
-                    &mut None,
-                    theme::current().accent,
-                );
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    // Put the second header near the bottom of the viewport.
+                    ui.add_space(320.);
+                    render_record_list(
+                        ui,
+                        field,
+                        "items",
+                        &schema,
+                        &mut validation,
+                        config,
+                        &mut HashMap::new(),
+                        &mut None,
+                        theme::current().accent,
+                    );
+                });
             });
         });
         output
             .shapes
             .into_iter()
             .filter_map(|s| match s.shape {
-                egui::Shape::Text(t) => {
+                egui::Shape::Text(t) if s.clip_rect.contains(t.visual_bounding_rect().center()) => {
                     Some((t.galley.job.text.clone(), t.visual_bounding_rect().center()))
                 }
                 _ => None,
@@ -113,7 +117,7 @@ fn record_keyboard_and_draft_lifecycle() {
     };
     let mut click = |config: &mut ConfigStore, label: &str| {
         let mut labels = HashMap::new();
-        for _ in 0..5 {
+        for _ in 0..18 {
             labels = frame(config, vec![]);
         }
         let pos = labels[label];
@@ -133,6 +137,7 @@ fn record_keyboard_and_draft_lifecycle() {
         }
     };
     click(&mut config, "2. Mix");
+    // The reset button was below the viewport before expansion.
     click(&mut config, "↺");
     assert_eq!(config.get_number("items[1].left"), Some(4.));
     click(&mut config, "↑");
@@ -143,7 +148,7 @@ fn record_keyboard_and_draft_lifecycle() {
         let focused = ctx
             .memory(|m| m.focused())
             .and_then(|id| ctx.read_response(id));
-        if focused.is_some_and(|r| r.rect.contains(labels[label])) {
+        if focused.is_some_and(|r| r.rect.height() < 42.0 && r.rect.contains(labels[label])) {
             frame(
                 &mut config,
                 vec![key(Key::Enter, true), key(Key::Enter, false)],

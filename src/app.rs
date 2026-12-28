@@ -2375,6 +2375,8 @@ fn render_record_list(
     let len = config.record_len(key_path);
     let expanded_slot = ui.id().with(("expanded_record", key_path));
     let mut expanded = ui.data(|data| data.get_temp::<String>(expanded_slot));
+    let reveal = expanded_slot.with("reveal_editor");
+    let mut opened = false;
     let mut move_pair: Option<(usize, usize)> = None;
     let mut remove_at: Option<usize> = None;
 
@@ -2405,6 +2407,7 @@ fn render_record_list(
                         .unwrap_or(localized("Untitled", "名前未入力"));
                     if ui.selectable_label(visible, format!("{}. {title}", index + 1)).clicked() {
                         expanded = (!visible).then_some(stable_id.clone());
+                        opened = !visible;
                     }
                 } else {
                     ui.label(format!("{}", index + 1));
@@ -2499,6 +2502,11 @@ fn render_record_list(
                 show_record_preview(ui, field, &record, config);
             }
         });
+        // Wait for the expanded row to participate in layout. Reveal it once,
+        // then leave scrolling to the user while they edit or reorder records.
+        if visible && compact && ui.data_mut(|data| data.remove_temp::<bool>(reveal)).is_some() {
+            row.response.scroll_to_me(Some(egui::Align::Min));
+        }
         if let Some(payload) = row.response.dnd_hover_payload::<(String, usize)>() {
             let (list, from) = payload.as_ref();
             if list == key_path && *from != index {
@@ -2525,7 +2533,12 @@ fn render_record_list(
     if ui.button("+").on_hover_text(localized("Add", "追加")).clicked() {
         if let Some(id) = crate::record::add(field, key_path, config) {
             expanded = Some(id);
+            opened = true;
         }
+    }
+    if opened && field.record_title_key.is_some() && !field.record_actions.is_empty() {
+        ui.data_mut(|data| data.insert_temp(reveal, true));
+        ui.ctx().request_repaint();
     }
     ui.data_mut(|data| data.insert_temp(expanded_slot, expanded.unwrap_or_default()));
 }
