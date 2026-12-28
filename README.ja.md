@@ -207,6 +207,41 @@ ARCH slug: `darwin-arm64`, `darwin-x86_64`, `windows-x86_64`, `linux-x86_64`。
 （例: `count = 3`）、いずれかに `.` がある場合は浮動小数点リテラル（例: `weight = 2.0`）
 として書き込みます。
 
+### Rust アプリから編集中の行を変更する
+
+`settings::run()` の前に同期コールバックを登録します。`on_add` は新しい行に ID と数値の初期値を設定した直後に一度だけ呼ばれます。`record_actions` は同名の行を並べ替えた後でも、ボタンのある行だけを変更します。折りたたみ式の行では、ボタンの上にリストの `hint` が表示されます。未登録ならボタンは表示されず、通常の初期値が使われます。
+
+```toml
+[[tabs.fields]]
+key = "mixes"
+widget = "record_list"
+record_id_key = "id"
+record_title_key = "name"
+on_add = "start"
+record_actions = [{ callback = "neutral", label = { en = "Reset mix", ja = "ミックスを戻す" } }]
+item_fields = [
+    { key = "name", label = "Name", widget = "text_input" },
+    { key = "left", label = "Left", widget = "slider", initial = 50, reset = true },
+    { key = "right", label = "Right", widget = "slider", initial = 50, reset = true },
+]
+```
+
+```rust
+settings::set_record_hook(|draft| {
+    use settings::RecordValue::Number;
+    let (left, right) = match draft.callback.as_str() {
+        "start" => (40., 60.),
+        "neutral" => (50., 50.),
+        _ => return vec![],
+    };
+    vec![("left".into(), Number(left)), ("right".into(), Number(right))]
+});
+```
+
+識別には `draft.id` を使います。添字を含む `draft.record` は並べ替えで変わります。`draft.values` は旧形式の色相を含め、相対キーと編集中の値の文字列をスキーマ順に保持します。スライダーと数値入力には `Number`、単一行・複数行のテキスト入力には `Text`、トグルとチェックボックスには `Bool` を返します。未定義・重複・階層付きのキー、ID、対象外または検証規則付きの項目、型違い、範囲や刻みに合わない数値が一つでもあれば、変更全体を破棄します。空のベクターを返すと何も変更しません。
+
+通常のプレビューと保存方法が適用されます。すべての OS で「適用」と「キャンセル」を使うには、スキーマの先頭に `save_button = "show"` を指定します。行の編集と外部ホストへの操作要求は独立しています。
+
 ### ホストが提供する状態表示と操作ボタン
 
 タブに行を追加すると、アプリケーションが提供する値を表示したり、ボタンから操作を要求したりできます。各行にラベルと対応する ID を指定します。ボタンは適用済みの設定で動作します。フォームの編集中の値は保留され、アプリを終了した後も通常の設定項目を編集できます。

@@ -2375,6 +2375,8 @@ fn render_record_list(
     let len = config.record_len(key_path);
     let expanded_slot = ui.id().with(("expanded_record", key_path));
     let mut expanded = ui.data(|data| data.get_temp::<String>(expanded_slot));
+    let reveal = expanded_slot.with("reveal_editor");
+    let mut opened = false;
     let mut move_pair: Option<(usize, usize)> = None;
     let mut remove_at: Option<usize> = None;
 
@@ -2405,6 +2407,7 @@ fn render_record_list(
                         .unwrap_or(localized("Untitled", "名前未入力"));
                     if ui.selectable_label(visible, format!("{}. {title}", index + 1)).clicked() {
                         expanded = (!visible).then_some(stable_id.clone());
+                        opened = !visible;
                     }
                 } else {
                     ui.label(format!("{}", index + 1));
@@ -2475,10 +2478,35 @@ fn render_record_list(
                     show_record_preview(ui, field, &record, config);
                 }
             }));
+            if !field.record_actions.is_empty() && crate::record::available() {
+                if compact {
+                    render_field_feedback(ui, &[], field.hint.as_ref().map(|hint| hint.get()));
+                }
+                ui.push_id(("record_actions", row_id), |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for action in &field.record_actions {
+                            let button = ui.button(action.label.get());
+                            if button.gained_focus() {
+                                button.scroll_to_me(None);
+                            }
+                            if button.clicked() {
+                                crate::record::invoke(
+                                    field, &record, &stable_id, &action.callback, config,
+                                );
+                            }
+                        }
+                    });
+                });
+            }
             if preview.x > 0.0 && !inline_preview {
                 show_record_preview(ui, field, &record, config);
             }
         });
+        // Wait for the expanded row to participate in layout. Reveal it once,
+        // then leave scrolling to the user while they edit or reorder records.
+        if visible && compact && ui.data_mut(|data| data.remove_temp::<bool>(reveal)).is_some() {
+            row.response.scroll_to_me(Some(egui::Align::Min));
+        }
         if let Some(payload) = row.response.dnd_hover_payload::<(String, usize)>() {
             let (list, from) = payload.as_ref();
             if list == key_path && *from != index {
@@ -2503,21 +2531,14 @@ fn render_record_list(
         }
     }
     if ui.button("+").on_hover_text(localized("Add", "追加")).clicked() {
-        if let Some(index) = config.record_push(key_path) {
-            if let Some(key) = &field.record_id_key {
-                let id = uuid::Uuid::new_v4().to_string();
-                config.set_str(&format!("{key_path}[{index}].{key}"), &id);
-                expanded = Some(id);
-            } else {
-                expanded = Some(format!("legacy-{index}"));
-            }
-            for item in &field.item_fields {
-                if let Some(initial) = item.initial {
-                    let path = format!("{key_path}[{index}].{}", item.key);
-                    config.set_number(&path, initial, NumberRepr::from_step(item.step.unwrap_or(1.0)));
-                }
-            }
+        if let Some(id) = crate::record::add(field, key_path, config) {
+            expanded = Some(id);
+            opened = true;
         }
+    }
+    if opened && field.record_title_key.is_some() && !field.record_actions.is_empty() {
+        ui.data_mut(|data| data.insert_temp(reveal, true));
+        ui.ctx().request_repaint();
     }
     ui.data_mut(|data| data.insert_temp(expanded_slot, expanded.unwrap_or_default()));
 }
@@ -2560,14 +2581,7 @@ fn show_record_preview(ui: &mut egui::Ui, field: &Field, record: &str, config: &
     let Some(callback) = field.on_change.clone() else {
         return;
     };
-    let values: Vec<(String, String)> = field.item_fields.iter().flat_map(|item| {
-        std::iter::once(item.key.as_str()).chain(item.legacy_hue_key.as_deref())
-    }).map(|key| {
-        let path = format!("{record}.{key}");
-        let value = config.get_str(&path).map(str::to_owned)
-            .or_else(|| config.get_number(&path).map(|n| n.to_string()));
-        (key.to_owned(), value.unwrap_or_default())
-    }).collect();
+    let values = crate::record::values(field, record, config);
     let fingerprint = format!("{callback}:{values:?}");
     let seen_id = egui::Id::new(("record_preview", record));
     let previous = ui.data(|d| d.get_temp::<String>(seen_id));
@@ -2733,7 +2747,7 @@ fn render_numeric(
         }
         if field.reset {
             if let Some(initial) = field.initial {
-                if ui.button("↺").on_hover_text("Reset").clicked() {
+                if ui.button("↺").on_hover_text(crate::palette::localized("Reset", "リセット")).clicked() {
                     config.set_number(key_path, initial, NumberRepr::from_step(step));
                 }
             }
@@ -3739,3 +3753,6 @@ mod host_layout_tests {
         assert!(!config.is_dirty());
     }
 }
+
+#[cfg(test)]
+mod record_tests;

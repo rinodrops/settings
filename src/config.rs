@@ -91,6 +91,7 @@ fn number_item(value: f64, repr: NumberRepr) -> Item {
 // ---------------------------------------------------------------------------
 // ConfigStore
 
+#[derive(Clone)]
 pub struct ConfigStore {
     doc: DocumentMut,
     path: PathBuf,
@@ -200,6 +201,9 @@ impl ConfigStore {
 
     /// Get a boolean value by dot-separated path.
     pub fn get_bool(&self, path: &str) -> Option<bool> {
+        if let Some((array, index, key)) = split_index(path) {
+            return self.record_value(array, index, key)?.as_bool();
+        }
         self.get_item(path)?.as_bool()
     }
 
@@ -402,6 +406,9 @@ impl ConfigStore {
 
     /// Set a boolean value by dot-separated path, creating intermediate tables as needed.
     pub fn set_bool(&mut self, path: &str, value: bool) -> bool {
+        if let Some((array, index, key)) = split_index(path) {
+            return self.set_record_value(array, index, key, toml_edit::Value::from(value));
+        }
         self.set_item(path, toml_edit::value(value))
     }
 

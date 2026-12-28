@@ -226,6 +226,41 @@ A `record_list` with `record_title_key` shows expandable rows based on a
 field such as `name`. Use `record_id_key` to persist each row's identity
 across edits and reordering. The Palettes demo shows both features together.
 
+### Editing a record from a Rust host
+
+Register a synchronous handler before `settings::run()`. The optional `on_add` runs once after Settings assigns the ID and numeric initial values. Each `record_actions` button runs in its own row, including after reordering rows with identical titles. Expandable rows display the list's `hint` above the buttons. With no handler, the buttons are hidden and the usual defaults apply.
+
+```toml
+[[tabs.fields]]
+key = "mixes"
+widget = "record_list"
+record_id_key = "id"
+record_title_key = "name"
+on_add = "start"
+record_actions = [{ callback = "neutral", label = { en = "Reset mix", ja = "ミックスを戻す" } }]
+item_fields = [
+    { key = "name", label = "Name", widget = "text_input" },
+    { key = "left", label = "Left", widget = "slider", initial = 50, reset = true },
+    { key = "right", label = "Right", widget = "slider", initial = 50, reset = true },
+]
+```
+
+```rust
+settings::set_record_hook(|draft| {
+    use settings::RecordValue::Number;
+    let (left, right) = match draft.callback.as_str() {
+        "start" => (40., 60.),
+        "neutral" => (50., 50.),
+        _ => return vec![],
+    };
+    vec![("left".into(), Number(left)), ("right".into(), Number(right))]
+});
+```
+
+Use `draft.id` for identity. The indexed path in `draft.record` can change. `draft.values` contains current relative keys and string values in schema order, including legacy hue keys. Return edits to simple item keys using `Number` for sliders and drag values, `Text` for text inputs and multiline fields, or `Bool` for toggles and checkboxes. Unknown, repeated, nested, identity, unsupported or rule-bound fields, mismatched types and numbers outside the range or step reject the entire batch. Return an empty vector to do nothing.
+
+Edits use the form's normal preview and save behavior. Use `save_button = "show"` at the top of the schema to make Apply and Cancel available on every platform. The external host action queue is independent of draft edits.
+
 ### Host status and actions
 
 Add an unbound row to a tab to display a value supplied by the application or request an operation. Give each row a label and the corresponding host ID. The action uses applied settings. Clicking it leaves unsaved form edits pending. Closing the application leaves ordinary settings editable.
